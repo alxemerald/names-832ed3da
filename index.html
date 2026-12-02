@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Names">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Names</title>
+<style>
+  :root { --ink:#000; --muted:#8a8a8a; --line:#e6e6e6; --bg:#fff; --done:#b5b5b5; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Helvetica Neue", Helvetica, Arial, sans-serif; touch-action:manipulation; }
+  body { -webkit-user-select:none; user-select:none; }
+
+  /* List view */
+  header { position:sticky; top:0; background:var(--bg); padding:16px 20px 10px;
+    padding-top:max(16px, env(safe-area-inset-top)); border-bottom:1px solid var(--line); z-index:2; }
+  #q { width:100%; font-size:24px; padding:14px 16px; border:2px solid #000; border-radius:12px;
+    outline:none; -webkit-appearance:none; font-family:inherit; }
+  #count { color:var(--muted); font-size:15px; margin-top:8px; }
+  ul { list-style:none; margin:0; padding:0 0 40px; }
+  li { display:flex; align-items:center; gap:18px; padding:18px 20px; border-bottom:1px solid var(--line);
+    font-size:26px; cursor:pointer; }
+  li:active { background:#f2f2f2; }
+  .num { width:84px; color:var(--muted); font-size:18px; flex:none; }
+  .time { width:96px; color:var(--muted); font-size:18px; flex:none; }
+  .nm { flex:1; font-weight:600; }
+  .chk { width:28px; text-align:right; font-size:22px; flex:none; }
+  li.done .nm, li.done .chk { color:var(--done); }
+  li.extra .num { color:#000; font-weight:600; }
+  li.add { color:#000; font-weight:700; justify-content:center; background:#f6f6f6; }
+
+  /* Full-screen name card */
+  #card { position:fixed; inset:0; background:#fff; display:none; flex-direction:column;
+    align-items:center; justify-content:center; padding:4vh 4vw; z-index:10; cursor:pointer; }
+  #card.on { display:flex; }
+  #card .l { font-weight:700; line-height:1.05; white-space:nowrap; letter-spacing:0.01em;
+    font-family:"Helvetica Neue", Helvetica, Arial, sans-serif; color:#000; }
+  #card .meta { position:absolute; bottom:max(3vh, env(safe-area-inset-bottom)); left:0; right:0;
+    text-align:center; color:var(--muted); font-size:16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <input id="q" type="text" placeholder="Find your name…" autocomplete="off" autocorrect="off"
+         autocapitalize="words" spellcheck="false" enterkeyhint="go">
+  <div id="count"></div>
+</header>
+<ul id="list"></ul>
+
+<div id="card"><div class="l" id="l1"></div><div class="l" id="l2"></div><div class="meta" id="meta"></div></div>
+
+<script>
+// Schedule from the client's sign-up sheet ("NYC Headshots.xlsx", Brittany Bodkins, 2026-12-02).
+const PEOPLE = [{"t": "08:30", "n": "Thomas Hyun"}, {"t": "08:40", "n": "Young Kim"}, {"t": "08:50", "n": "Zaid Marji"}, {"t": "09:00", "n": "Kenny Jackson"}, {"t": "09:10", "n": "Russell Crader"}, {"t": "09:20", "n": "Chris Bushong"}, {"t": "09:30", "n": "Joe Andrada"}, {"t": "09:40", "n": "James Sines"}, {"t": "09:50", "n": "Macailah Williams"}, {"t": "10:00", "n": "Natalie Aldabbagh"}, {"t": "10:10", "n": "Emma Benintende"}, {"t": "10:20", "n": "Valeria Lobo"}, {"t": "10:30", "n": "Esther Sonnenschine"}, {"t": "10:40", "n": "Andrew Wagner"}, {"t": "10:50", "n": "Christopher Hauserman"}, {"t": "11:00", "n": "Pepe Vega Toral"}, {"t": "11:10", "n": "Rebecca Balanza"}, {"t": "11:20", "n": "Hannah Schaub"}, {"t": "11:30", "n": "Ethan Overland"}, {"t": "11:40", "n": "Shreejit Modak"}, {"t": "11:50", "n": "Justin Iannelli"}, {"t": "12:00", "n": "Lisa Goldsmith"}, {"t": "12:10", "n": "Maddie Best"}, {"t": "12:20", "n": "Valerie Andrade"}, {"t": "12:30", "n": "Shane Walton"}, {"t": "12:40", "n": "Cissy Wong"}, {"t": "12:50", "n": "Danielle Arcila"}, {"t": "14:00", "n": "Robert Svaia"}, {"t": "14:10", "n": "Jessica Martin"}, {"t": "14:20", "n": "Myles McCaulay"}, {"t": "14:30", "n": "Christopher Kaiser"}, {"t": "14:40", "n": "Moray Newton"}, {"t": "14:50", "n": "Zandra Bucheli"}, {"t": "15:00", "n": "Devang Ladani"}, {"t": "15:10", "n": "Ron Rosenman"}, {"t": "15:20", "n": "Lissette Mendez-Boyer"}, {"t": "15:30", "n": "Olivia Raymundo"}, {"t": "15:40", "n": "Eric Thomas"}, {"t": "15:50", "n": "Robert Casasus"}];
+
+const KEY = "hks-names-2026-12-03";
+const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+store.done = store.done || {};
+store.extras = store.extras || [];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+
+const clean = s => s.replace(/\s+/g, " ").trim();
+const split = n => { const w = clean(n).split(" "); return [w[0], w.slice(1).join(" ")]; };
+const fileBase = n => { const [f, l] = split(n); return (l ? f + "_" + l : f) + "_NYC"; };
+const ampm = t => { let [h, m] = t.split(":").map(Number); const p = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return h + ":" + String(m).padStart(2, "0") + " " + p; };
+const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+
+function rows() {
+  const a = PEOPLE.map((p, i) => ({ id: "p" + i, label: "#" + (i + 1), t: p.t, n: p.n, extra: false, k: i }));
+  store.extras.forEach((x, i) => a.push({ id: "x" + i, label: "Extra " + (i + 1), t: x.t, n: x.n, extra: true, k: 1000 + i }));
+  return a.sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : x.k - y.k);   // extras slot in by time, order never changes
+}
+
+const listEl = document.getElementById("list"), q = document.getElementById("q"), countEl = document.getElementById("count");
+
+function render() {
+  const term = clean(q.value).toLowerCase();
+  const all = rows();
+  const shown = term ? all.filter(r => r.n.toLowerCase().includes(term)) : all;
+  listEl.innerHTML = "";
+  shown.forEach(r => {
+    const li = document.createElement("li");
+    if (store.done[r.id]) li.classList.add("done");
+    if (r.extra) li.classList.add("extra");
+    li.innerHTML = '<span class="num"></span><span class="time"></span><span class="nm"></span><span class="chk"></span>';
+    li.children[0].textContent = r.label;
+    li.children[1].textContent = ampm(r.t);
+    li.children[2].textContent = r.n;
+    li.children[3].textContent = store.done[r.id] ? "✓" : "";
+    li.onclick = () => openCard(r);
+    listEl.appendChild(li);
+  });
+  if (term) {
+    const add = document.createElement("li");
+    add.className = "add";
+    add.textContent = "+ Add “" + clean(q.value) + "”";
+    add.onclick = addExtra;
+    listEl.appendChild(add);
+  }
+  const doneN = all.filter(r => store.done[r.id]).length;
+  countEl.textContent = all.length + " people · " + doneN + " done";
+}
+
+function addExtra() {
+  const n = clean(q.value);
+  if (!n) return;
+  store.extras.push({ n: n, t: nowHM() });
+  save();
+  const r = rows().find(x => x.id === "x" + (store.extras.length - 1));
+  q.value = "";
+  q.blur();
+  render();
+  openCard(r);
+}
+
+// Full-screen card: first name on line 1, last name on line 2, each as large as fits.
+const card = document.getElementById("card"), l1 = document.getElementById("l1"), l2 = document.getElementById("l2"), meta = document.getElementById("meta");
+let current = null;
+
+function fit() {
+  const maxW = window.innerWidth * 0.92, maxH = window.innerHeight * 0.38;
+  [l1, l2].forEach(el => {
+    if (!el.textContent) { el.style.fontSize = "0px"; return; }
+    let size = maxH;
+    el.style.fontSize = size + "px";
+    if (el.scrollWidth > maxW) size = size * maxW / el.scrollWidth;
+    el.style.fontSize = Math.floor(size) + "px";
+  });
+  if (l1.textContent && l2.textContent) {           // same size for both lines looks cleaner
+    const s = Math.min(parseFloat(l1.style.fontSize), parseFloat(l2.style.fontSize));
+    l1.style.fontSize = l2.style.fontSize = s + "px";
+  }
+}
+
+function openCard(r) {
+  current = r;
+  const [f, l] = split(r.n);
+  l1.textContent = f;
+  l2.textContent = l;
+  meta.textContent = r.label + " · " + ampm(r.t) + " · " + fileBase(r.n);
+  q.blur();
+  card.classList.add("on");
+  fit();
+}
+
+card.onclick = () => {
+  if (current) { store.done[current.id] = true; save(); }
+  current = null;
+  card.classList.remove("on");
+  q.value = "";
+  render();
+};
+
+q.addEventListener("input", render);
+q.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const term = clean(q.value).toLowerCase();
+  const hits = rows().filter(r => r.n.toLowerCase().includes(term));
+  if (hits.length === 1) openCard(hits[0]);
+  else if (hits.length === 0 && term) addExtra();
+});
+window.addEventListener("resize", () => { if (card.classList.contains("on")) fit(); });
+
+render();
+</script>
+</body>
+</html>

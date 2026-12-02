@@ -29,10 +29,20 @@
   .num { width:84px; color:var(--muted); font-size:18px; flex:none; }
   .time { width:96px; color:var(--muted); font-size:18px; flex:none; }
   .nm { flex:1; font-weight:600; }
-  .chk { width:28px; text-align:right; font-size:22px; flex:none; }
-  li.done .nm, li.done .chk { color:var(--done); }
-  li.extra .num { color:#000; font-weight:600; }
+  .chk { width:48px; height:48px; flex:none; border:3px solid #cfcfcf; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:700; color:#fff; }
+  li.done .chk { background:#1f9d55; border-color:#1f9d55; }
+  li.done .nm { color:var(--done); text-decoration:line-through; }
+  li.extra { background:#fff8db; }
+  li.extra .num { color:#000; font-weight:700; }
+  .del { width:44px; height:44px; flex:none; border-radius:50%; display:flex; align-items:center;
+    justify-content:center; font-size:26px; color:#c0392b; }
   li.add { color:#000; font-weight:700; justify-content:center; background:#f6f6f6; }
+  li.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { 0% { background:#ffe27a; } 100% { background:#fff8db; } }
+  footer { padding:30px 20px 60px; text-align:center; }
+  #reset { font-size:17px; color:#c0392b; background:none; border:1px solid #e3b4ae; border-radius:10px;
+    padding:12px 18px; font-family:inherit; }
 
   /* Full-screen name card */
   #card { position:fixed; inset:0; background:#fff; display:none; flex-direction:column;
@@ -52,6 +62,7 @@
   <div id="count"></div>
 </header>
 <ul id="list"></ul>
+<footer><button id="reset">Reset all check marks and extras</button></footer>
 
 <div id="card"><div class="l" id="l1"></div><div class="l" id="l2"></div><div class="meta" id="meta"></div></div>
 
@@ -59,10 +70,11 @@
 // Schedule from the client's sign-up sheet ("NYC Headshots.xlsx", Brittany Bodkins, 2026-12-02).
 const PEOPLE = [{"t": "08:30", "n": "Thomas Hyun"}, {"t": "08:40", "n": "Young Kim"}, {"t": "08:50", "n": "Zaid Marji"}, {"t": "09:00", "n": "Kenny Jackson"}, {"t": "09:10", "n": "Russell Crader"}, {"t": "09:20", "n": "Chris Bushong"}, {"t": "09:30", "n": "Joe Andrada"}, {"t": "09:40", "n": "James Sines"}, {"t": "09:50", "n": "Macailah Williams"}, {"t": "10:00", "n": "Natalie Aldabbagh"}, {"t": "10:10", "n": "Emma Benintende"}, {"t": "10:20", "n": "Valeria Lobo"}, {"t": "10:30", "n": "Esther Sonnenschine"}, {"t": "10:40", "n": "Andrew Wagner"}, {"t": "10:50", "n": "Christopher Hauserman"}, {"t": "11:00", "n": "Pepe Vega Toral"}, {"t": "11:10", "n": "Rebecca Balanza"}, {"t": "11:20", "n": "Hannah Schaub"}, {"t": "11:30", "n": "Ethan Overland"}, {"t": "11:40", "n": "Shreejit Modak"}, {"t": "11:50", "n": "Justin Iannelli"}, {"t": "12:00", "n": "Lisa Goldsmith"}, {"t": "12:10", "n": "Maddie Best"}, {"t": "12:20", "n": "Valerie Andrade"}, {"t": "12:30", "n": "Shane Walton"}, {"t": "12:40", "n": "Cissy Wong"}, {"t": "12:50", "n": "Danielle Arcila"}, {"t": "14:00", "n": "Robert Svaia"}, {"t": "14:10", "n": "Jessica Martin"}, {"t": "14:20", "n": "Myles McCaulay"}, {"t": "14:30", "n": "Christopher Kaiser"}, {"t": "14:40", "n": "Moray Newton"}, {"t": "14:50", "n": "Zandra Bucheli"}, {"t": "15:00", "n": "Devang Ladani"}, {"t": "15:10", "n": "Ron Rosenman"}, {"t": "15:20", "n": "Lissette Mendez-Boyer"}, {"t": "15:30", "n": "Olivia Raymundo"}, {"t": "15:40", "n": "Eric Thomas"}, {"t": "15:50", "n": "Robert Casasus"}];
 
-const KEY = "hks-names-2026-12-03";
+const KEY = "hks-names-2026-12-03-v2";
 const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
 store.done = store.done || {};
 store.extras = store.extras || [];
+store.nextExtra = store.nextExtra || 1;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
 const clean = s => s.replace(/\s+/g, " ").trim();
@@ -73,7 +85,7 @@ const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart
 
 function rows() {
   const a = PEOPLE.map((p, i) => ({ id: "p" + i, label: "#" + (i + 1), t: p.t, n: p.n, extra: false, k: i }));
-  store.extras.forEach((x, i) => a.push({ id: "x" + i, label: "Extra " + (i + 1), t: x.t, n: x.n, extra: true, k: 1000 + i }));
+  store.extras.forEach(x => a.push({ id: "x" + x.no, label: "Extra " + x.no, t: x.t, n: x.n, extra: true, k: 1000 + x.no }));
   return a.sort((x, y) => x.t < y.t ? -1 : x.t > y.t ? 1 : x.k - y.k);   // extras slot in by time, order never changes
 }
 
@@ -88,12 +100,26 @@ function render() {
     const li = document.createElement("li");
     if (store.done[r.id]) li.classList.add("done");
     if (r.extra) li.classList.add("extra");
-    li.innerHTML = '<span class="num"></span><span class="time"></span><span class="nm"></span><span class="chk"></span>';
-    li.children[0].textContent = r.label;
-    li.children[1].textContent = ampm(r.t);
-    li.children[2].textContent = r.n;
-    li.children[3].textContent = store.done[r.id] ? "✓" : "";
+    li.dataset.id = r.id;
+    li.innerHTML = '<span class="num"></span><span class="time"></span><span class="nm"></span>' +
+                   (r.extra ? '<span class="del" title="Delete">×</span>' : '') + '<span class="chk"></span>';
+    li.querySelector(".num").textContent = r.label;
+    li.querySelector(".time").textContent = ampm(r.t);
+    li.querySelector(".nm").textContent = r.n;
+    li.querySelector(".chk").textContent = store.done[r.id] ? "✓" : "";
     li.onclick = () => openCard(r);
+    li.querySelector(".chk").onclick = e => {           // done <-> not done, never opens the card
+      e.stopPropagation();
+      if (store.done[r.id]) delete store.done[r.id]; else store.done[r.id] = true;
+      save(); render();
+    };
+    if (r.extra) li.querySelector(".del").onclick = e => {
+      e.stopPropagation();
+      if (!confirm("Delete " + r.label + ": " + r.n + "?")) return;
+      store.extras = store.extras.filter(x => "x" + x.no !== r.id);
+      delete store.done[r.id];
+      save(); render();
+    };
     listEl.appendChild(li);
   });
   if (term) {
@@ -104,15 +130,18 @@ function render() {
     listEl.appendChild(add);
   }
   const doneN = all.filter(r => store.done[r.id]).length;
-  countEl.textContent = all.length + " people · " + doneN + " done";
+  const exN = store.extras.length;
+  countEl.textContent = all.length + " people · " + doneN + " done" + (exN ? " · " + exN + " extra" : "") +
+    "  —  tap a name to show it full screen, tap the circle to mark done";
 }
 
 function addExtra() {
   const n = clean(q.value);
   if (!n) return;
-  store.extras.push({ n: n, t: nowHM() });
+  const no = store.nextExtra++;
+  store.extras.push({ no: no, n: n, t: nowHM() });
   save();
-  const r = rows().find(x => x.id === "x" + (store.extras.length - 1));
+  const r = rows().find(x => x.id === "x" + no);
   q.value = "";
   q.blur();
   render();
@@ -150,12 +179,27 @@ function openCard(r) {
 }
 
 card.onclick = () => {
-  if (current) { store.done[current.id] = true; save(); }
+  const id = current && current.id;
   current = null;
   card.classList.remove("on");
   q.value = "";
   render();
+  const li = id && listEl.querySelector('li[data-id="' + id + '"]');
+  if (li) { li.scrollIntoView({ block: "center" }); if (id[0] === "x") li.classList.add("flash"); }
 };
+
+document.getElementById("reset").onclick = () => {
+  if (!confirm("Reset everything? This clears all check marks and deletes all extra names.")) return;
+  store.done = {}; store.extras = []; store.nextExtra = 1;
+  save(); q.value = ""; render(); window.scrollTo(0, 0);
+};
+
+// Keep the iPad screen awake while the page is open.
+let wake = null;
+async function keepAwake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
+document.addEventListener("visibilitychange", keepAwake);
+document.addEventListener("click", () => { if (!wake || wake.released) keepAwake(); });
+keepAwake();
 
 q.addEventListener("input", render);
 q.addEventListener("keydown", e => {
